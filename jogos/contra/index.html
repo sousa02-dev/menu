@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>8-BIT KERNEL REBOOTED</title>
+    <style>
+        body {
+            background-color: #0a0a0a;
+            color: #33ff33;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            border: 4px solid #33ff33;
+            box-shadow: 0 0 20px rgba(51, 255, 51, 0.4);
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated; /* Mantém o aspecto retro */
+            background-color: #000;
+        }
+        .hud {
+            width: 400px;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .instructions {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hud">
+        <span>Fragmentos: <span id="score">0</span>/5</span>
+        <span id="status">SISTEMA: OK</span>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+    </div>
+
+    <div class="instructions">
+        USE AS SETAS DO TECLADO PARA NAVEGAR NO KERNEL<br>
+        OBJETIVO: COLETE OS GLITCHES (AMARELOS) E CHEGUE AO PORTAL (ROSA)
+    </div>
+
+<script>
+/**
+ * O CÓDIGO FONTE (KERNEL) FORNECIDO PELO USUÁRIO
+ * Convertido para uma string segura para evitar erros de sintaxe.
+ */
+const DATA_STREAM = `xØ¢ÿš© ­ û© © © ¢©…©…¨‘ÈÐûÆÊÐö¢½ÝD€Ð èàÐóð.YAMAMO¢©èÐú ¢‘ “ ´‘© …µ¢½D€èàÐõ©…&  ¡© © …I©…H©ÿþ…	…Æ……………,…*……G@…‰…â…ã…ä…À…©…»…Ã…3…………@…A…Å©…©…[ E©J©…(­ û©´ ¥ðüL€`;
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const TILE_SIZE = 40;
+const GRID_SIZE = 10;
+
+// Transformar a string em valores numéricos para gerar o labirinto
+const romValues = Array.from(DATA_STREAM).map(char => char.charCodeAt(0));
+
+// Estado do Jogo
+let gameState = {
+    player: { x: 1, y: 1 },
+    exit: { x: 8, y: 8 },
+    fragments: [],
+    score: 0,
+    map: [],
+    isFinished: false
+};
+
+/**
+ * GERAÇÃO DO MAPA BASEADA NOS BYTES DO KERNEL
+ */
+function initMap() {
+    for (let y = 0; y < GRID_SIZE; y++) {
+        gameState.map[y] = [];
+        for (let x = 0; x < GRID_SIZE; x++) {
+            // Paredes externas
+            if (x === 0 || x === GRID_SIZE - 1 || y === 0 || y === GRID_SIZE - 1) {
+                gameState.map[y][x] = 1;
+            } else {
+                // Usa os bytes do seu código para definir se é parede (1) ou chão (0)
+                let dataIndex = (y * GRID_SIZE + x) % romValues.length;
+                let byte = romValues[dataIndex];
+                // Lógica: se o valor do caractere for divisível por 5, vira uma parede
+                gameState.map[y][x] = (byte % 5 === 0) ? 1 : 0;
+            }
+        }
+    }
+    // Garantir que o início, o fim e o caminho ao redor estejam livres
+    gameState.map[1][1] = 0;
+    gameState.map[1][2] = 0;
+    gameState.map[2][1] = 0;
+    gameState.map[8][8] = 0;
+    gameState.map[7][8] = 0;
+    gameState.map[8][7] = 0;
+
+    // Gerar 5 fragmentos em locais vazios
+    let count = 0;
+    while(count < 5) {
+        let rx = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+        let ry = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+        if(gameState.map[ry][rx] === 0 && (rx !== 1 || ry !== 1)) {
+            gameState.fragments.push({x: rx, y: ry, collected: false});
+            count++;
+        }
+    }
+}
+
+/**
+ * DESENHO DOS GRÁFICOS
+ */
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+            let posX = x * TILE_SIZE;
+            let posY = y * TILE_SIZE;
+
+            if (gameState.map[y][x] === 1) {
+                // Parede (Bloco de "dados" verde escuro)
+                ctx.fillStyle = '#004400';
+                ctx.fillRect(posX, posY, TILE_SIZE, TILE_SIZE);
+                ctx.strokeStyle = '#00ff00';
+                ctx.strokeRect(posX + 4, posY + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+            } else {
+                // Chão (Espaço livre)
+                ctx.fillStyle = '#050505';
+                ctx.fillRect(posX, posY, TILE_SIZE, TILE_SIZE);
+            }
+        }
+    }
+
+    // Saída (Portal Rosa)
+    ctx.fillStyle = '#ff00ff';
+    ctx.fillRect(gameState.exit.x * TILE_SIZE + 5, gameState.exit.y * TILE_SIZE + 5, TILE_SIZE - 10, TILE_SIZE - 10);
+
+    // Fragmentos (Quadrados Amarelos)
+    gameState.fragments.forEach(f => {
+        if (!f.collected) {
+            ctx.fillStyle = '#ffff00';
+            ctx.fillRect(f.x * TILE_SIZE + 12, f.y * TILE_SIZE + 12, 16, 16);
+        }
+    });
+
+    // Jogador (Bloco Verde Brilhante)
+    ctx.fillStyle = '#33ff33';
+    ctx.fillRect(gameState.player.x * TILE_SIZE + 8, gameState.player.y * TILE_SIZE + 8, TILE_SIZE - 16, TILE_SIZE - 16);
+}
+
+/**
+ * LÓGICA DE MOVIMENTAÇÃO E COLISÃO
+ */
+function movePlayer(dx, dy) {
+    if (gameState.isFinished) return;
+
+    let newX = gameState.player.x + dx;
+    let newY = gameState.player.y + dy;
+
+    // Colisão com paredes
+    if (gameState.map[newY][newX] === 0) {
+        gameState.player.x = newX;
+        gameState.player.y = newY;
+
+        // Coleta de fragmentos
+        gameState.fragments.forEach(f => {
+            if (!f.collected && f.x === gameState.player.x && f.y === gameState.player.y) {
+                f.collected = true;
+                gameState.score++;
+                document.getElementById('score').innerText = gameState.score;
+                document.getElementById('status').innerText = "DATA RECOVERED!";
+                setTimeout(() => document.getElementById('status').innerText = "SISTEMA: OK", 1000);
+            }
+        });
+
+        // Chegada na saída
+        if (gameState.player.x === gameState.exit.x && gameState.player.y === gameState.exit.y) {
+            if (gameState.score >= 5) {
+                gameState.isFinished = true;
+                alert("ACESSO CONCEDIDO! O Kernel foi restaurado.");
+                location.reload();
+            } else {
+                document.getElementById('status').innerText = "DADOS INSUFICIENTES!";
+            }
+        }
+    }
+    draw();
+}
+
+// Eventos de teclado
+window.addEventListener('keydown', (e) => {
+    switch(e.key) {
+        case 'ArrowUp': movePlayer(0, -1); break;
+        case 'ArrowDown': movePlayer(0, 1); break;
+        case 'ArrowLeft': movePlayer(-1, 0); break;
+        case 'ArrowRight': movePlayer(1, 0); break;
+    }
+});
+
+// Inicializar o jogo
+initMap();
+draw();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Retro Bee Shooter - 3 Níveis</title>
+    <style>
+        body { background: #111; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; font-family: 'Courier New', monospace; color: white; }
+        #gameContainer { position: relative; border: 4px solid #333; }
+        canvas { display: block; image-rendering: pixelated; background: #4a4a4a; }
+        .hud { position: absolute; top: 10px; width: 100%; display: flex; justify-content: space-around; font-size: 20px; pointer-events: none; text-shadow: 2px 2px #000; }
+        .msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; background: rgba(0,0,0,0.8); padding: 20px; border: 2px solid #fff; display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <div class="hud">
+            <div>PONTOS: <span id="score">0000</span></div>
+            <div>FASE: <span id="level">1</span>/3</div>
+            <div>VIDAS: ★-03</div>
+        </div>
+        <div id="msgBox" class="msg">
+            <h1 id="msgTitle">FASE CONCLUÍDA!</h1>
+            <p>Pressione ESPAÇO para continuar</p>
+        </div>
+        <canvas id="gameCanvas" width="500" height="600"></canvas>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- CONFIGURAÇÕES ---
+const COLORS = { BG: '#4a4a4a', HEX: '#333', PLAYER: '#00ff00', BULLET: '#ffff00', BEE: '#ffaa00' };
+let score = 0;
+let level = 1;
+let gameActive = true;
+let enemies = [];
+let bullets = [];
+
+const player = { x: 250, y: 530, w: 30, h: 30, speed: 5 };
+const keys = {};
+
+// --- CONTROLES ---
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if(e.code === 'Space' && !gameActive) nextLevel();
+    if(e.code === 'Space' && gameActive) shoot();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+function shoot() {
+    if(bullets.length < 5) {
+        bullets.push({ x: player.x + 13, y: player.y, speed: 7 });
+    }
+}
+
+// --- LÓGICA DO JOGO ---
+function spawnEnemies() {
+    enemies = [];
+    let count = 3 + (level * 2); // Aumenta inimigos por fase
+    for(let i=0; i<count; i++) {
+        enemies.push({
+            x: Math.random() * 400 + 50,
+            y: Math.random() * 200 + 50,
+            vx: (Math.random() - 0.5) * (level + 2),
+            vy: (Math.random() - 0.5) * (level + 1)
+        });
+    }
+}
+
+function nextLevel() {
+    if(level < 3) {
+        level++;
+        document.getElementById('level').innerText = level;
+        document.getElementById('msgBox').style.display = 'none';
+        spawnEnemies();
+        gameActive = true;
+    } else {
+        location.reload(); // Reinicia após vencer
+    }
+}
+
+// --- DESENHO ---
+function drawHex() {
+    ctx.fillStyle = COLORS.BG;
+    ctx.fillRect(0,0,500,600);
+    ctx.strokeStyle = COLORS.HEX;
+    for(let y=0; y<650; y+=30) {
+        for(let x=0; x<550; x+=40) {
+            ctx.strokeRect(x + (y%60?20:0), y, 20, 20); // Padrão geométrico simples
+        }
+    }
+}
+
+function drawPlayer() {
+    ctx.fillStyle = COLORS.PLAYER;
+    ctx.fillRect(player.x, player.y, 30, 20); // Base
+    ctx.fillRect(player.x + 10, player.y - 10, 10, 10); // Canhão
+}
+
+function update() {
+    if(!gameActive) return;
+
+    // Movimentação Jogador
+    if((keys['ArrowLeft'] || keys['KeyA']) && player.x > 0) player.x -= player.speed;
+    if((keys['ArrowRight'] || keys['KeyD']) && player.x < 470) player.x += player.speed;
+
+    drawHex();
+    drawPlayer();
+
+    // Balas
+    bullets.forEach((b, i) => {
+        b.y -= b.speed;
+        ctx.fillStyle = COLORS.BULLET;
+        ctx.fillRect(b.x, b.y, 4, 10);
+        if(b.y < 0) bullets.splice(i, 1);
+    });
+
+    // Inimigos
+    enemies.forEach((en, ei) => {
+        en.x += en.vx;
+        en.y += en.vy;
+        if(en.x < 0 || en.x > 480) en.vx *= -1;
+        if(en.y < 50 || en.y > 350) en.vy *= -1;
+
+        // Desenha Abelha
+        ctx.fillStyle = COLORS.BEE;
+        ctx.fillRect(en.x, en.y, 20, 15);
+        ctx.fillStyle = "white";
+        ctx.fillRect(en.x-5, en.y-5, 8, 5); // Asa esq
+        ctx.fillRect(en.x+17, en.y-5, 8, 5); // Asa dir
+
+        // Colisão Bala x Inimigo
+        bullets.forEach((b, bi) => {
+            if(b.x > en.x && b.x < en.x+20 && b.y > en.y && b.y < en.y+15) {
+                enemies.splice(ei, 1);
+                bullets.splice(bi, 1);
+                score += 100;
+                document.getElementById('score').innerText = score.toString().padStart(4, '0');
+            }
+        });
+    });
+
+    // Checar vitória da fase
+    if(enemies.length === 0) {
+        gameActive = false;
+        const msg = document.getElementById('msgBox');
+        const title = document.getElementById('msgTitle');
+        msg.style.display = 'block';
+        if(level === 3) title.innerText = "VOCÊ VENCEU O JOGO!";
+    }
+
+    requestAnimationFrame(update);
+}
+
+spawnEnemies();
+update();
+</script>
+</body>
+</html>

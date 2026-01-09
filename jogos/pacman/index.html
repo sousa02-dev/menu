@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>NES Quest 8-bit</title>
+<style>
+body{
+  margin:0;
+  background:#000;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+canvas{
+  width:768px;
+  height:720px;
+  image-rendering:pixelated;
+  border:6px solid #111;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="256" height="240"></canvas>
+
+<script>
+/* ================= NES SETUP ================= */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+
+const TILE = 8;
+const GRAVITY = 0.5;
+
+/* ================= INPUT ================= */
+const keys = {};
+window.addEventListener("keydown",e=>keys[e.code]=true);
+window.addEventListener("keyup",e=>keys[e.code]=false);
+
+/* ================= SOUND (APU STYLE) ================= */
+const audio = new AudioContext();
+function square(freq,time=0.15){
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.type="square";
+  o.frequency.value=freq;
+  g.gain.value=0.2;
+  o.connect(g);
+  g.connect(audio.destination);
+  o.start();
+  o.stop(audio.currentTime+time);
+}
+function jumpSfx(){square(600);}
+function coinSfx(){square(1200);}
+function hitSfx(){square(120,0.3);}
+
+/* ================= PLAYER ================= */
+const player = {
+  x:32,y:160,vx:0,vy:0,
+  w:8,h:8,onGround:false
+};
+
+/* ================= LEVEL ================= */
+let level = 1;
+let score = 0;
+
+let ground = [];
+let enemies = [];
+let coins = [];
+
+function loadLevel(l){
+  ground=[];
+  enemies=[];
+  coins=[];
+  for(let x=0;x<32;x++){
+    ground.push({x:x*TILE,y:200});
+  }
+  for(let i=0;i<l+2;i++){
+    enemies.push({x:120+i*40,y:192,vx:1});
+  }
+  for(let i=0;i<6;i++){
+    coins.push({x:80+i*24,y:176,col:false});
+  }
+  player.x=32;
+  player.y=160;
+}
+
+/* ================= COLLISION ================= */
+function hit(a,b){
+  return a.x < b.x+8 && a.x+8 > b.x &&
+         a.y < b.y+8 && a.y+8 > b.y;
+}
+
+/* ================= DRAW ================= */
+function rect(x,y,c){
+  ctx.fillStyle=c;
+  ctx.fillRect(x,y,8,8);
+}
+
+/* ================= GAME LOOP ================= */
+function update(){
+
+  /* SKY */
+  ctx.fillStyle="#5c94fc";
+  ctx.fillRect(0,0,256,240);
+
+  /* INPUT */
+  if(keys.ArrowLeft) player.vx=-2;
+  else if(keys.ArrowRight) player.vx=2;
+  else player.vx=0;
+
+  if((keys.Space||keys.ArrowUp)&&player.onGround){
+    player.vy=-8;
+    player.onGround=false;
+    jumpSfx();
+  }
+
+  /* PHYSICS */
+  player.vy+=GRAVITY;
+  player.x+=player.vx;
+  player.y+=player.vy;
+
+  /* GROUND */
+  player.onGround=false;
+  ground.forEach(g=>{
+    rect(g.x,g.y,"#00a800");
+    if(hit(player,g)){
+      player.y=g.y-8;
+      player.vy=0;
+      player.onGround=true;
+    }
+  });
+
+  /* ENEMIES */
+  enemies.forEach(e=>{
+    e.x+=e.vx;
+    if(e.x<0||e.x>248) e.vx*=-1;
+    rect(e.x,e.y,"#d82800");
+    if(hit(player,e)){
+      hitSfx();
+      loadLevel(level);
+    }
+  });
+
+  /* COINS */
+  coins.forEach(c=>{
+    if(!c.col){
+      rect(c.x,c.y,"#fce000");
+      if(hit(player,c)){
+        c.col=true;
+        score+=100;
+        coinSfx();
+      }
+    }
+  });
+
+  /* PLAYER */
+  rect(player.x,player.y,"#ffffff");
+
+  /* HUD */
+  ctx.fillStyle="#000";
+  ctx.fillRect(0,0,256,16);
+  ctx.fillStyle="#fff";
+  ctx.font="8px monospace";
+  ctx.fillText("SCORE "+score+"  LEVEL "+level,8,12);
+
+  /* NEXT LEVEL */
+  if(coins.every(c=>c.col)){
+    level++;
+    loadLevel(level);
+  }
+
+  requestAnimationFrame(update);
+}
+
+/* ================= START ================= */
+loadLevel(level);
+update();
+</script>
+
+</body>
+</html>
